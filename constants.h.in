@@ -17,6 +17,6 @@
 #define DESCRIPTION "@PROJECT_DESCRIPTION@"
 #endif //DESCRIPTION
 
-#define __FN__ __PRETTY_FUNCTION__ << ": "
+#define FN __PRETTY_FUNCTION__ << ": "
 
 #endif //CPPSCRIPT_CONSTANTS_H
