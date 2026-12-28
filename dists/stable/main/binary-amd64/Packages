@@ -3,13 +3,13 @@ Architecture: amd64
 Depends: libc6 (>= 2.31), libstdc++6 (>= 11), g++
 Priority: optional
 Section: devel
-Filename: pool/main/c/cppscript/cppscript_1.5.4_amd64.deb
-Size: 115018
-SHA256: cd0e7662c2bd7e64bfe80718269a00f076f100067c49c9a5e8e6fb56887578e3
-SHA1: aa2b73ae62ebd278cd6293f5ba64deaab56c13fe
-MD5sum: e4681502e9175efd2f415fd5f95ddc13
+Filename: pool/main/c/cppscript/cppscript_1.6.0_amd64.deb
+Size: 120574
+SHA256: cb8719f3736a103c51f5f067b314625ae481060aea903454d0aad783c7fee755
+SHA1: 005f8ada25473f093987aa75ad0a6d831d2e59c2
+MD5sum: 1fb26ce1e7b781baf0331023f2879616
 Description: Executes a C++ script
 Maintainer: Dmytro Perets <dmytroperets@gmail.com>
-Version: 1.5.4
-Installed-Size: 306
+Version: 1.6.0
+Installed-Size: 326
 
