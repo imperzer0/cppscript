@@ -70,10 +70,8 @@ std::string realpath(const std::string& path)
     if (!::realpath(path.c_str(), resolved_path))
     {
         if (errno)
-        {
-            DEBUG << "realpath() failed for: " << path << Endl;
-            DEBUG << "  Error: " << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << "." << Endl;
-        }
+            DEBUG << "realpath() failed for: " << path << "   "
+                << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << "." << Endl;
         free(resolved_path);
         return { };
     }

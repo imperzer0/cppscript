@@ -45,14 +45,14 @@ bool is_available_in_path(const std::string& executable)
         if (directory.empty())
             continue; // Skip "" directories
 
-        std::string executable_path(realpath(directory.c_str()));
-        if (executable.empty()) continue; // If resolution fails
+        std::string executable_path(realpath(directory));
+        if (executable_path.empty()) continue; // If resolution fails
         executable_path += "/";
         executable_path += executable;
 
-        std::string potential_path(realpath(executable_path.c_str()));
+        std::string potential_path(realpath(executable_path));
 
-        struct stat st;
+        struct stat st{ };
         if (!::stat(potential_path.c_str(), &st) &&
             st.st_mode & S_IFREG && st.st_mode & S_IEXEC) // Is it a regular executable file
             return true;
@@ -63,6 +63,8 @@ bool is_available_in_path(const std::string& executable)
 
 std::string get_best_available_ld()
 {
+    DEBUG << "Picking a linker..." << Endl;
+
     constexpr const char* Better_LDs[]{"mold", "lld"}; // Ordered from the best to the worst
     for (const char* Better_LD : Better_LDs)
     {
@@ -81,18 +83,18 @@ struct hash
 
 hash compute_hash(const std::deque<std::string>& paths)
 {
-    DEBUG << __FN__ "Computing hash..." << Endl;
+    DEBUG << FN << Endl << "  [Hash] Computing hash..." << Endl;
 
     XXH3_state_t* XXH3 = XXH3_createState();
     if (XXH3 == nullptr)
     {
-        WARN << __FN__ "Hash Error: Could not initialize XXH3 state." << Endl;
+        WARN << FN << Endl << "  [Hash] Hash Error: Could not initialize XXH3 state." << Endl;
         return hash{.error = 1};
     }
 
     if (XXH3_64bits_reset(XXH3) == XXH_ERROR)
     {
-        WARN << __FN__ "Hash Error: Could not reset XXH3." << Endl;
+        WARN << FN << Endl << "  [Hash] Hash Error: Could not reset XXH3." << Endl;
         XXH3_freeState(XXH3);
         return hash{.error = 1};
     }
@@ -100,25 +102,30 @@ hash compute_hash(const std::deque<std::string>& paths)
     constexpr size_t BUFFER_SIZE = 64 * 1024; // 64KB
     std::vector<char> buffer(BUFFER_SIZE);
 
+    DEBUG << FN << Endl << "  [Hash] Reading the file..." << Endl;
+
     for (const std::string& path : paths)
     {
         std::ifstream ifs(path, std::ios::binary);
         if (!ifs.is_open())
         {
-            WARN << __FN__ "Hash Error: Could not open file " << path << Endl;
+            WARN << FN << Endl << "  [Hash] Hash Error: Could not open file " << path << Endl;
             return hash{.error = 1};
         }
 
         while (ifs.read(buffer.data(), BUFFER_SIZE) || ifs.gcount() > 0)
         {
+            DEBUG << "  [Hash] " << ifs.gcount() << " bytes read." << Endl;
             if (XXH3_64bits_update(XXH3, buffer.data(), ifs.gcount()) == XXH_ERROR)
             {
-                WARN << __FN__ "Hash Error: Failed to update hash for file " << path << Endl;
+                WARN << FN << Endl << "  [Hash] Hash Error: Failed to update hash for file " << path << Endl;
                 XXH3_freeState(XXH3);
                 return hash{.error = 1};
             }
         }
     }
+
+    DEBUG << "[Hash] Computed successfully." << Endl;
 
     hash sum{ };
     sum.error = 0;
@@ -133,7 +140,7 @@ void remove_shebang(const std::string& source, const std::string& dest)
     struct stat st{ };
     if (::stat(source.c_str(), &st) < 0) // if source does not exist
     {
-        ERR << __FN__ "Source file: " << source << " does not exist." << Endl;
+        ERR << FN << Endl << "  [Shebang] Source file: " << source << " does not exist." << Endl;
         exit(ERROR_ARGUMENTS);
     }
 
@@ -142,13 +149,13 @@ void remove_shebang(const std::string& source, const std::string& dest)
 
     if (!ifs)
     {
-        ERR << __FN__ "Failed to open " << source << "." << Endl;
+        ERR << FN << Endl << "  [Shebang] Failed to open " << source << "." << Endl;
         exit(ERROR_ARGUMENTS);
     }
 
     if (!ofs)
     {
-        ERR << __FN__ "Failed to open " << dest << "." << Endl;
+        ERR << FN << Endl << "  [Shebang] Failed to open " << dest << "." << Endl;
         exit(ERROR_CACHE);
     }
 
@@ -170,36 +177,6 @@ void remove_shebang(const std::string& source, const std::string& dest)
     ofs.close();
 }
 
-#define PRINT_ARR(arr) arr, #arr
-
-void print_array(const std::vector<char*>& arr, const std::string& name) noexcept
-{
-    if (arr.empty())
-    {
-        DEBUG << "  " << name << " = { };" << Endl;
-        return;
-    }
-    auto arr_line = DEBUG;
-    arr_line = std::move(arr_line) << "  " << name << " = { " << (arr[0] != nullptr ? arr[0] : "NULL");
-    for (int i = 1; i < arr.size(); ++i)
-        arr_line = std::move(arr_line) << ", " << (arr[i] != nullptr ? arr[i] : "NULL");
-    std::move(arr_line) << " };" << Endl;
-}
-
-void print_array(const std::deque<std::string>& arr, const std::string& name) noexcept
-{
-    if (arr.empty())
-    {
-        DEBUG << "  " << name << " = { };" << Endl;
-        return;
-    }
-    auto arr_line = DEBUG;
-    arr_line = std::move(arr_line) << "  " << name << " = { " << (!arr[0].empty() ? arr[0] : "NULL");
-    for (int i = 1; i < arr.size(); ++i)
-        arr_line = std::move(arr_line) << ", " << (!arr[i].empty() ? arr[i] : "NULL");
-    std::move(arr_line) << " };" << Endl;
-}
-
 void switch_(auto*& ptr, auto* ptr1, auto* ptr2)
 {
     if (ptr == ptr1)
@@ -214,7 +191,7 @@ std::deque<std::string> split_output(int fd, char separator = ' ')
 
     char buffer1[PIPE_BUF];
     char buffer2[PIPE_BUF];
-    int w_begin = PIPE_BUF, w_end = PIPE_BUF;
+    ssize_t w_begin = PIPE_BUF, w_end = PIPE_BUF;
     char* buffer = buffer1;
     char* prev_buffer = buffer2;
 
@@ -222,7 +199,7 @@ std::deque<std::string> split_output(int fd, char separator = ' ')
     while ((bytes_read = read(fd, buffer, PIPE_BUF)) > 0)
     {
         w_begin -= PIPE_BUF;
-        for (int i = 0; i < bytes_read; ++i)
+        for (ssize_t i = 0; i < bytes_read; ++i)
             if (buffer[i] == separator)
             {
                 w_end = i;
@@ -282,16 +259,20 @@ std::string compile(const std::string& source, std::vector<char*> envp)
         envp.push_back(nullptr);
 
 
+    DEBUG << FN << Endl << "  [Compile] Loading cache folder path..." << Endl;
     // wordexp performs shell-like path expansion
     // Mostly to expand ~ into /home/user
     std::string cache_folder = wordexp(MainConfig::Instance().get_cache_folder_path());
 
+    DEBUG << FN << Endl << "  [Compile] Checking cache folder: " << cache_folder << Endl;
     struct stat st{ };
     if (::stat(cache_folder.c_str(), &st) < 0) // if it does not exist
-        mkdir_p(cache_folder.c_str(), S_IRWXG | S_IRWXU | S_IROTH);
+    {
+        mkdir_p(cache_folder, S_IRWXG | S_IRWXU | S_IROTH);
+    }
     else if (!S_ISDIR(st.st_mode) && !S_ISLNK(st.st_mode)) // if it is not a dir and not a symlink
     {
-        ERR << __FN__ "Path: " << cache_folder << " is neither a directory nor a link." << Endl;
+        ERR << FN << Endl << "  Path: " << cache_folder << " is neither a directory nor a link." << Endl;
         exit(ERROR_CACHE);
     }
 
@@ -309,6 +290,8 @@ std::string compile(const std::string& source, std::vector<char*> envp)
 
     remove_shebang(source, shebangless_source);
 
+    DEBUG << FN << Endl << "  [Compile] Copied source to " << shebangless_source << Endl;
+
 
     // -I<path> makes gcc look for includes here and treat this folder
     // as if it were current directory.
@@ -324,6 +307,9 @@ std::string compile(const std::string& source, std::vector<char*> envp)
         nullptr
     };
 
+    DEBUG << FN << Endl << "  [Compile] Resolve: argv=" << Endl
+        << "    " << argv_dep << Endl;
+
     // Capture stdout
     int stdout_pipe[2]{-1, -1};
     pipe(stdout_pipe);
@@ -336,17 +322,17 @@ std::string compile(const std::string& source, std::vector<char*> envp)
         if (stdout_pipe[1] >= 0) // Check if open
             dup2(stdout_pipe[1], STDOUT_FILENO);
 
-        DEBUG << __FN__ "Resolving dependencies..." << Endl;
+        DEBUG << FN << Endl << "  [Compile] Resolving dependencies..." << Endl;
 
 
         execvpe(argv_dep[0], argv_dep.data(), envp.data());
 
         // This code is reached only if the execvp() call failed.
-        ERR << __FN__ "[Compile] execvpe(g++ -MM) syscall failed." << Endl;
-        ERR << __FN__ "  " << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << Endl;
+        ERR << FN << Endl << "  [Compile] execvpe(g++ -MM) syscall failed." << Endl;
+        ERR << "    " << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << Endl;
 
-        print_array(PRINT_ARR(argv_dep));
-        print_array(PRINT_ARR(envp));
+        DEBUG << "[Compile] argv_dep = " << argv_dep << Endl;
+        DEBUG << "[Compile] envp = " << envp << Endl;
 
         exit(ERROR_EXECVE);
     }
@@ -373,7 +359,7 @@ std::string compile(const std::string& source, std::vector<char*> envp)
         filtered_dependencies.push_back(dependency);
     }
 
-    print_array(filtered_dependencies, "Dependencies");
+    DEBUG << FN << Endl << "  [Compile] Dependencies = " << filtered_dependencies << Endl;
 
     // Shebangless source's hash
     hash hash = compute_hash(filtered_dependencies);
@@ -382,7 +368,7 @@ std::string compile(const std::string& source, std::vector<char*> envp)
 
     if (hash.error)
     {
-        WARN << __FN__ "Could not compute file hash for " << source << "." << Endl;
+        WARN << FN "[Compile] Could not compute file hash for " << source << "." << Endl;
         output_name = source_filename + ".bin"; // fall back to source name + .bin
     }
 
@@ -426,19 +412,22 @@ std::string compile(const std::string& source, std::vector<char*> envp)
     if (argv.back() != nullptr)
         argv.push_back(nullptr);
 
+    DEBUG << FN << Endl << "  [Compile] Compile argv = " << Endl
+        << "    " << argv << Endl;
+
     if (!Fork()) // g++ <...>.ii -o <...>
     {
-        DEBUG << __FN__ "Compiling the script..." << Endl;
+        DEBUG << FN << Endl << "  [Compile] Compiling the script..." << Endl;
 
 
         execvpe(argv[0], argv.data(), envp.data());
 
         // This code is reached only if the execvp() call failed.
-        ERR << __FN__ "[Compile] execvpe(g++ <...>.ii -o <...>) syscall failed." << Endl;
-        ERR << __FN__ "  " << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << Endl;
+        ERR << FN << Endl << "  [Compile] execvpe(g++ <...>.ii -o <...>) syscall failed." << Endl;
+        ERR << "    " << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << Endl;
 
-        print_array(PRINT_ARR(argv));
-        print_array(PRINT_ARR(envp));
+        DEBUG << "[Compile] argv_dep = " << argv_dep << Endl;
+        DEBUG << "[Compile] envp = " << envp << Endl;
 
         exit(ERROR_EXECVE);
     }
@@ -450,7 +439,7 @@ std::string compile(const std::string& source, std::vector<char*> envp)
 
 void run(const std::string& binary, std::vector<char*> argv, std::vector<char*> envp)
 {
-    DEBUG << __FN__ "Running compiled script..." << Endl;
+    DEBUG << FN << Endl << "  [Run] Running compiled script..." << Endl;
 
     // Make sure argv ends with NULL
     if (argv.back() != nullptr)
@@ -472,11 +461,11 @@ void run(const std::string& binary, std::vector<char*> argv, std::vector<char*> 
         execvpe(binary.c_str(), argv.data(), envp.data());
 
         // This code is reached only if the execvp() call failed.
-        ERR << __FN__ "[Run] execvpe() syscall failed." << Endl;
-        ERR << __FN__ "  " << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << Endl;
+        ERR << FN << Endl << "  [Run] execvpe() syscall failed." << Endl;
+        ERR << "    " << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << Endl;
 
-        print_array(PRINT_ARR(argv));
-        print_array(PRINT_ARR(envp));
+        DEBUG << "[Run] argv_dep = " << argv << Endl;
+        DEBUG << "[Run] envp = " << envp << Endl;
 
         exit(ERROR_EXECVE);
     }
@@ -488,13 +477,17 @@ void run(const std::string& binary, std::vector<char*> argv, std::vector<char*> 
 // Removes old cache entries
 void cache_autoclean(const std::string& last_file)
 {
-    DEBUG << __FN__ "Performing Automatic Cache Management..." << Endl;
+    DEBUG << FN << Endl << "  [Cache] Performing Automatic Cache Management..." << Endl;
 
     // If the binary is bigger than 64MiB don't keep it in cache
     struct stat st{ };
     if (::stat(last_file.c_str(), &st) == 0 &&
         st.st_size >= 64 * 1024 * 1024)
+    {
         rm(last_file); // Remove very large files immediately after execution
+        DEBUG << FN << Endl << "  [Cache] Removed " << last_file << Endl
+            << "  Reason: Too Large." << Endl;
+    }
 
     if (!Fork(false))
     {
@@ -509,13 +502,13 @@ void cache_autoclean(const std::string& last_file)
             stx.stx_atime.tv_sec && time(nullptr) - stx.stx_atime.tv_sec <= AN_HOUR)
             exit(0);
 
-        DEBUG << __FN__ "Scanning cache folder: " << cache_folder << "..." << Endl;
+        DEBUG << FN << Endl << "  [Cache] Scanning cache folder: " << cache_folder << "..." << Endl;
 
         DIR* cache_dirstream = opendir(cache_folder.c_str());
 
         if (cache_dirstream == nullptr)
         {
-            ERR << __FN__ "Couldn't open \"" << cache_folder << "\". "
+            ERR << FN << Endl << "  [Cache] Couldn't open \"" << cache_folder << "\". "
                 << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << Endl;
             exit(ERROR_CACHE);
         }
@@ -550,11 +543,12 @@ void cache_autoclean(const std::string& last_file)
 
         // Mark last scan date
         creat((cache_folder + "/" + LAST_SCAN).c_str(), S_IRUSR | S_IRGRP | S_IROTH);
+        DEBUG << FN << Endl << "  [Cache] Marked last scan date with " LAST_SCAN << Endl;
 
         // Execute the system call
         if (utimensat(cachedirfd, LAST_SCAN, current_time, 0) == -1)
         {
-            WARN << __FN__ "utimensat() failed. "
+            WARN << FN << Endl << "  [Cache] utimensat() failed. "
                 << strerrorname_np(errno) << ": " << strerrordesc_np(errno) << Endl;
         }
 

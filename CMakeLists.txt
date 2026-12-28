@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(cppscript VERSION 1.5.4 LANGUAGES C CXX DESCRIPTION "Executes a C++ script")
+project(cppscript VERSION 1.6.0 DESCRIPTION "Executes a C++ script")
 
 include(FetchContent)
 
