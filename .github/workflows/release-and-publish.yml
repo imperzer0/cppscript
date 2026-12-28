@@ -25,9 +25,7 @@ jobs:
           # Initialize and build with the packaging flag enabled
           cmake -B build \
                 -DCMAKE_BUILD_TYPE=Release \
-                -DGENERATE_PACKAGE=ON \
-                -DCMAKE_C_COMPILER=gcc-14 \
-                -DCMAKE_CXX_COMPILER=g++-14
+                -DGENERATE_PACKAGE=ON
           cmake --build build -j$(nproc)
           
           # Invoke CPack to generate the .deb package
