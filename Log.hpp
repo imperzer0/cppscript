@@ -12,6 +12,30 @@ class Endl_class { };
 
 static Endl_class Endl;
 
+
+// Matches any range with .begin() and .end(), excluding strings/string_views
+template <typename T>
+concept PrintableRange = std::ranges::range<T> &&
+    !std::convertible_to<T, std::string_view> && requires(const T& t) {
+        t.empty();
+    };
+
+// Matches std::pair and any custom struct with .first and .second
+template <typename T>
+concept PairLike = !PrintableRange<T> && requires(const T& t) {
+    t.first;
+    t.second;
+};
+
+// Matches raw pointers, std::nullptr_t, and smart pointers (unique_ptr, shared_ptr)
+template <typename T>
+concept PointerLike = std::is_pointer_v<std::remove_cvref_t<T>> ||
+    std::is_null_pointer_v<std::remove_cvref_t<T>> ||
+    requires(const T& t) {
+        t.get();
+        static_cast<bool>(t);
+    };
+
 class Log
 {
 public:
@@ -62,6 +86,15 @@ private:
 
     template <typename Out>
     friend Log&& operator<<(Log&& log, const Out& out);
+
+    template <PointerLike Ptr>
+    friend Log&& operator<<(Log&& log, const Ptr& ptr);
+
+    template <PrintableRange Container>
+    friend Log&& operator<<(Log&& log, const Container& container);
+
+    template <PairLike Pair>
+    friend Log&& operator<<(Log&& log, const Pair& pair);
 };
 
 inline Log::Level Log::max_level = Log::None;
@@ -102,6 +135,63 @@ Log&& operator<<(Log&& log, const Out& out)
     }
     std::cerr << out;
     return std::move(log);
+}
+
+// Overload for pointers and nullptr
+template <PointerLike Ptr>
+Log&& operator<<(Log&& log, const Ptr& ptr)
+{
+    // Don't print anything if this log level is disabled
+    if (Log::max_level < log.log_level)
+        return std::move(log);
+
+    if (ptr == nullptr)
+        return std::move(log) << "NULL";
+
+    if (log.is_endl)
+    {
+        if (Log::max_level > 0)
+            std::cerr << "         ";
+        log.is_endl = false;
+    }
+    std::cerr << ptr;
+    return std::move(log);
+}
+
+
+// Overload for STL collections (more constrained, so compiler prefers this over Out)
+template <PrintableRange Container>
+Log&& operator<<(Log&& log, const Container& container)
+{
+    // Don't print anything if this log level is disabled
+    if (Log::max_level < log.log_level)
+        return std::move(log);
+
+    if (container.empty())
+        return std::move(log) << "[ ]";
+
+    log = std::move(log) << "[";
+    bool first = true;
+    for (const auto& elem : container)
+    {
+        if (!first)
+            log = std::move(log) << ", ";
+        log = std::move(log) << elem;
+        first = false;
+    }
+    log = std::move(log) << "]";
+    return std::move(log);
+}
+
+// Overload for std::pair and pair-like structs
+template <PairLike Pair>
+Log&& operator<<(Log&& log, const Pair& pair)
+{
+    // Don't print anything if this log level is disabled
+    if (Log::max_level < log.log_level)
+        return std::move(log);
+
+    return std::move(log) << "(" << pair.first << ": " << pair.second << ")";
 }
 
 
