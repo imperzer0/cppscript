@@ -43,11 +43,31 @@ target_link_libraries(cppscript PRIVATE
 )
 
 option(GENERATE_PACKAGE "Whether to generate cpack config or not" OFF)
-
 if (GENERATE_PACKAGE)
 
-    # Standard installation rule
-    install(TARGETS cppscript RUNTIME DESTINATION bin)
+    configure_file(
+            "${CMAKE_CURRENT_SOURCE_DIR}/config.toml.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/config.toml"
+            @ONLY
+    )
+
+    configure_file(
+            "${CMAKE_CURRENT_SOURCE_DIR}/conffiles.in"
+            "${CMAKE_CURRENT_BINARY_DIR}/conffiles"
+            @ONLY
+    )
+
+    set(CPACK_PACKAGING_INSTALL_PREFIX "/")
+
+    # Install a binary to /usr/bin
+    install(TARGETS cppscript RUNTIME DESTINATION "usr/bin/")
+
+    # Install a config file to /etc/${PROJECT_NAME}
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/config.toml" DESTINATION "etc/${PROJECT_NAME}/")
+
+    # Inject conffiles into control.tar.gz so dpkg preserves user edits
+    set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${CMAKE_CURRENT_BINARY_DIR}/conffiles")
+    set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
 
     set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
     set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")

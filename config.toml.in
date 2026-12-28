@@ -1,0 +1,7 @@
+log_level="None"
+
+[cache]
+folder="~/.cache/@PROJECT_NAME@"
+
+[cxx]
+flags=[]
